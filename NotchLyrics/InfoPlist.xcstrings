@@ -40,6 +40,12 @@
             "value" : "Se usa para controlar el estado de reproducción del reproductor de música."
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음악 플레이어의 재생 상태를 제어하는 데 사용합니다."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -63,10 +69,28 @@
             "value" : "Se usa para mostrar tu agenda en el calendario del notch."
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "노치 캘린더에 일정을 표시하는 데 사용합니다."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "用于在刘海的日历中显示你的日程"
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "comment" : "Privacy - Camera Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Used to show the camera feed in the notch mirror."
           }
         }
       }
@@ -96,6 +120,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se usa para mostrar tus recordatorios en el calendario del notch."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "노치 캘린더에 미리 알림을 표시하는 데 사용합니다."
           }
         },
         "zh-Hans" : {

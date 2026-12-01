@@ -107,9 +107,9 @@ struct DraggableProgressBar: View {
         VStack {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule()
+                    RoundedRectangle(cornerRadius: NLRadius.rail, style: .continuous)
                         .fill(.tertiary)
-                    Capsule()
+                    RoundedRectangle(cornerRadius: NLRadius.rail, style: .continuous)
                         .fill(
                             Defaults[.enableGradient] ?
                                 AnyShapeStyle(LinearGradient(

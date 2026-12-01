@@ -21,6 +21,8 @@
 	<string>https://raw.githubusercontent.com/huo241/notch-lyrics/main/updater/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>h+Rvg7JIEhxgWooBXufc3GLZQTLlGex/hW6fGPB3C10=</string>
+	<key>LSMultipleInstancesProhibited</key>
+	<true/>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict/>

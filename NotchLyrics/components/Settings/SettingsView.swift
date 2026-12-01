@@ -95,6 +95,7 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .environment(\.settingsNotchBackground, background)
         .tint(NLColor.accent)
         .id(accentColorUpdateTrigger)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("AccentColorChanged"))) { _ in
@@ -109,7 +110,7 @@ struct SettingsView: View {
             case "General":
                 GeneralSettings()
             case "Appearance":
-                Appearance()
+                Appearance(background: $background)
             case "Media":
                 Media()
             case "Calendar":
@@ -245,9 +246,7 @@ struct GeneralSettings: View {
 
     private var languageSection: some View {
         NLSection(
-            L("Language"),
-            footer: L("Restarts Notch Lyrics.")
-        ) {
+            L("Language") ) {
             NLRow(icon: "globe", title: L("Language")) {
                 NLSelect(
                     options: languageOptions,
@@ -277,15 +276,15 @@ struct GeneralSettings: View {
 
     private var systemSection: some View {
         NLSection(L("System")) {
-            NLRow(icon: "menubar.rectangle", title: L("Show menu bar icon"), showsDivider: true) {
+            NLRow(icon: "menubar.rectangle", title: L("Show menu bar icon")) {
                 NLSwitch(isOn: $menubarIcon, accessibilityLabel: L("Show menu bar icon"))
             }
 
-            NLRow(icon: "power", title: L("Launch at login"), showsDivider: true) {
+            NLRow(icon: "power", title: L("Launch at login")) {
                 NLSwitch(isOn: launchAtLoginBinding, accessibilityLabel: L("Launch at login"))
             }
 
-            NLRow(icon: "display.2", title: L("Show on all displays"), showsDivider: true) {
+            NLRow(icon: "display.2", title: L("Show on all displays")) {
                 NLSwitch(isOn: $showOnAllDisplays, accessibilityLabel: L("Show on all displays"))
             }
             .onChange(of: showOnAllDisplays) {
@@ -293,7 +292,7 @@ struct GeneralSettings: View {
                     name: Notification.Name.showOnAllDisplaysChanged, object: nil)
             }
 
-            NLRow(icon: "display", title: L("Preferred display"), showsDivider: true) {
+            NLRow(icon: "display", title: L("Preferred display")) {
                 NLSelect(
                     options: displayOptions,
                     selection: $coordinator.preferredScreenUUID,
@@ -322,11 +321,8 @@ struct GeneralSettings: View {
     // MARK: - Notch size
 
     private var notchSizeSection: some View {
-        NLSection(
-            L("Notch sizing"),
-            footer: L("The two match options follow the system. Custom is only for exact alignment.")
-        ) {
-            NLRow(icon: "menubar.rectangle", title: L("Height on notch displays"), showsDivider: true) {
+        NLSection(L("Notch sizing")) {
+            NLRow(icon: "menubar.rectangle", title: L("Height on notch displays")) {
                 NLSelect(
                     options: Self.notchHeightOptions,
                     selection: $notchHeightMode,
@@ -344,7 +340,7 @@ struct GeneralSettings: View {
             }
 
             if notchHeightMode == .custom {
-                NLRow(icon: "arrow.up.and.down", title: L("Custom height"), showsDivider: true) {
+                NLRow(icon: "arrow.up.and.down", title: L("Custom height")) {
                     sliderRow($notchHeight.asDouble, range: 15...45, unit: "px")
                 }
                 .onChange(of: notchHeight) {
@@ -353,7 +349,7 @@ struct GeneralSettings: View {
                 }
             }
 
-            NLRow(icon: "display", title: L("Height on other displays"), showsDivider: nonNotchHeightMode == .custom) {
+            NLRow(icon: "display", title: L("Height on other displays")) {
                 NLSelect(
                     options: Self.nonNotchHeightOptions,
                     selection: $nonNotchHeightMode,
@@ -386,22 +382,21 @@ struct GeneralSettings: View {
 
     private var behaviourSection: some View {
         NLSection(L("Notch behavior")) {
-            NLRow(icon: "cursorarrow.rays", title: L("Open notch on hover"), showsDivider: true) {
+            NLRow(icon: "cursorarrow.rays", title: L("Open notch on hover")) {
                 NLSwitch(isOn: $openNotchOnHover, accessibilityLabel: L("Open notch on hover"))
             }
 
-            NLRow(icon: "hand.tap", title: L("Haptic feedback"), showsDivider: true) {
+            NLRow(icon: "hand.tap", title: L("Haptic feedback")) {
                 NLSwitch(isOn: $enableHaptics, accessibilityLabel: L("Haptic feedback"))
             }
 
-            NLRow(icon: "clock.arrow.circlepath", title: L("Remember last tab"), showsDivider: true) {
+            NLRow(icon: "clock.arrow.circlepath", title: L("Remember last tab")) {
                 NLSwitch(
                     isOn: $coordinator.openLastTabByDefault, accessibilityLabel: L("Remember last tab"))
             }
 
             NLRow(icon: "house", title: L("Home page"),
                 subtitle: L("The tab the notch opens to."),
-                showsDivider: openNotchOnHover
             ) {
                 NLSelect(
                     options: homePageOptions,
@@ -426,21 +421,18 @@ struct GeneralSettings: View {
     // MARK: - Gestures
 
     private var gestureSection: some View {
-        NLSection(
-            L("Gesture control"),
-            footer: L("With hover off: swipe up on the notch to close it, swipe down to open it.")
-        ) {
-            NLRow(icon: "hand.draw", title: L("Enable gestures"), showsDivider: enableGestures) {
+        NLSection(L("Gesture control")) {
+            NLRow(icon: "hand.draw", title: L("Enable gestures")) {
                 NLSwitch(isOn: $enableGestures, accessibilityLabel: L("Enable gestures"))
             }
             .disabled(!openNotchOnHover)
 
             if enableGestures {
-                NLRow(icon: "hand.point.up.left", title: L("Close gesture"), showsDivider: true) {
+                NLRow(icon: "hand.point.up.left", title: L("Close gesture")) {
                     NLSwitch(isOn: $closeGestureEnabled, accessibilityLabel: L("Close gesture"))
                 }
 
-                NLRow(icon: "arrow.up.left.and.arrow.down.right", title: L("Scale the notch while swiping"), showsDivider: true) {
+                NLRow(icon: "arrow.up.left.and.arrow.down.right", title: L("Scale the notch while swiping")) {
                     NLSwitch(isOn: $swipeScalesNotch, accessibilityLabel: L("Scale the notch while swiping"))
                 }
 
@@ -467,7 +459,7 @@ struct GeneralSettings: View {
     ) -> some View {
         HStack(spacing: NLSpace.s3) {
             Text(overrideText ?? Self.readout(value.wrappedValue, step: step, unit: unit))
-                .font(NLFont.mono)
+                .nlFontBody(NLFont.mono, pointSize: 12)
                 .foregroundStyle(NLColor.textSecondary)
                 .frame(minWidth: 40, alignment: .trailing)
             NLSlider(value: value, range: range, step: step, width: 150)
@@ -489,7 +481,7 @@ struct Charge: View {
     var body: some View {
         NLPage(L("Battery"), subtitle: L("The battery indicator and power alerts."), icon: "battery.100.bolt") {
             NLSection(L("General")) {
-                NLRow(icon: "battery.100", title: L("Show battery indicator"), showsDivider: true) {
+                NLRow(icon: "battery.100", title: L("Show battery indicator")) {
                     NLSwitch(isOn: $showBatteryIndicator, accessibilityLabel: L("Show battery indicator"))
                 }
                 NLRow(icon: "bell", title: L("Show power status notifications")) {
@@ -499,7 +491,7 @@ struct Charge: View {
             }
 
             NLSection(L("Display")) {
-                NLRow(icon: "percent", title: L("Show battery percentage"), showsDivider: true) {
+                NLRow(icon: "percent", title: L("Show battery percentage")) {
                     NLSwitch(isOn: $showBatteryPercentage, accessibilityLabel: L("Show battery percentage"))
                 }
                 NLRow(icon: "bolt", title: L("Show power status icons")) {
@@ -567,7 +559,6 @@ struct HUD: View {
         NLSection(L("System HUD")) {
             NLRow(icon: "slider.horizontal.3", title: L("Replace system HUD"),
                 subtitle: L("Replaces the macOS volume, brightness and backlight overlay."),
-                showsDivider: !accessibilityAuthorized
             ) {
                 NLSwitch(isOn: $hudReplacement, accessibilityLabel: L("Replace system HUD"))
             }
@@ -582,10 +573,10 @@ struct HUD: View {
 
                     VStack(alignment: .leading, spacing: NLSpace.s2) {
                         Text(L("Accessibility permission required"))
-                            .font(NLFont.bodyStrong)
+                            .nlFontBody(NLFont.bodyStrong, weight: .semibold)
                             .foregroundStyle(NLColor.textPrimary)
                         Text(L("Needs Accessibility permission. Grant it, then turn this on."))
-                            .font(NLFont.caption)
+                            .nlFontBody(NLFont.caption, pointSize: 11)
                             .foregroundStyle(NLColor.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button(L("Grant permission")) {
@@ -606,11 +597,11 @@ struct HUD: View {
 
     private var generalSection: some View {
         NLSection(L("General")) {
-            NLRow(icon: "option", title: L("Option key behavior"), showsDivider: true) {
+            NLRow(icon: "option", title: L("Option key behavior")) {
                 NLSelect(options: Self.optionKeyOptions, selection: $optionKeyAction, minWidth: 140)
             }
 
-            NLRow(icon: "chart.bar", title: L("Progress bar style"), showsDivider: true) {
+            NLRow(icon: "chart.bar", title: L("Progress bar style")) {
                 NLSegmented(
                     options: [
                         NLSegmentedOption(value: false, label: L("Hierarchical")),
@@ -620,7 +611,7 @@ struct HUD: View {
                 )
             }
 
-            NLRow(icon: "sparkles", title: L("Glow effect"), showsDivider: true) {
+            NLRow(icon: "sparkles", title: L("Glow effect")) {
                 NLSwitch(isOn: $systemEventIndicatorShadow, accessibilityLabel: L("Glow effect"))
             }
 
@@ -635,7 +626,7 @@ struct HUD: View {
 
     private var openNotchSection: some View {
         NLSection(L("Open Notch")) {
-            NLRow(icon: "rectangle.expand.vertical", title: L("Show HUD in open notch"), showsDivider: true) {
+            NLRow(icon: "rectangle.expand.vertical", title: L("Show HUD in open notch")) {
                 NLSwitch(isOn: $showOpenNotchHUD, accessibilityLabel: L("Show HUD in open notch"))
             }
             NLRow(icon: "percent", title: L("Show percentage")) {
@@ -650,7 +641,7 @@ struct HUD: View {
 
     private var closedNotchSection: some View {
         NLSection(L("Closed Notch")) {
-            NLRow(icon: "square.on.square", title: L("HUD style"), showsDivider: true) {
+            NLRow(icon: "square.on.square", title: L("HUD style")) {
                 NLSegmented(
                     options: [
                         NLSegmentedOption(value: false, label: L("Default")),
@@ -703,17 +694,17 @@ struct Media: View {
             mediaSourceSection
 
             NLSection(L("Playback")) {
-                NLRow(icon: "play.rectangle", title: L("Show what's playing"), showsDivider: true) {
+                NLRow(icon: "play.rectangle", title: L("Show what's playing")) {
                     NLSwitch(
                         isOn: $coordinator.musicLiveActivityEnabled.animation(),
                         accessibilityLabel: L("Show what's playing"))
                 }
 
-                NLRow(icon: "eye", title: L("Show sneak peek on playback changes"), showsDivider: true) {
+                NLRow(icon: "eye", title: L("Show sneak peek on playback changes")) {
                     NLSwitch(isOn: $enableSneakPeek, accessibilityLabel: L("Show sneak peek on playback changes"))
                 }
 
-                NLRow(icon: "square.on.square", title: L("Sneak peek style"), showsDivider: true) {
+                NLRow(icon: "square.on.square", title: L("Sneak peek style")) {
                     NLSelect(
                         options: SneakPeekStyle.allCases.map {
                             NLSelectOption(value: $0, label: $0.displayName)
@@ -723,10 +714,10 @@ struct Media: View {
                     )
                 }
 
-                NLRow(icon: "clock", title: L("Hide after inactivity"), showsDivider: true) {
+                NLRow(icon: "clock", title: L("Hide after inactivity")) {
                     HStack(spacing: NLSpace.s2) {
                         Text("\(Defaults[.waitInterval], specifier: "%.0f") seconds")
-                            .font(NLFont.mono)
+                            .nlFontBody(NLFont.mono, pointSize: 12)
                             .foregroundStyle(NLColor.textSecondary)
                         Stepper(
                             "",
@@ -753,17 +744,14 @@ struct Media: View {
                 }
             }
 
-            NLSection(
-                L("Controls"),
-                footer: L("Which controls appear in the player.")
-            ) {
+            NLSection(L("Controls")) {
                 MusicSlotConfigurationView()
-                NLDivider()
+                NLSectionHairline()
                 NLRow(icon: "text.quote", title: L("Show lyrics")) {
                     NLSwitch(isOn: $enableLyrics, accessibilityLabel: L("Show lyrics"))
                 }
 
-                NLRow(icon: "pin", title: L("Keep lyrics visible"), showsDivider: true) {
+                NLRow(icon: "pin", title: L("Keep lyrics visible")) {
                     NLSwitch(
                         isOn: $keepMusicOpen,
                         accessibilityLabel: L("Keep lyrics visible"))
@@ -782,11 +770,8 @@ struct Media: View {
     /// 出现。官方域名不可达时可以指到一个能用的镜像；代理则留给「系统没配、但自己
     /// 知道该走哪里」的情况——系统代理默认就会生效，不需要在这里再填一遍。
     private var lyricsServiceSection: some View {
-        NLSection(
-            L("Lyrics service"),
-            footer: L("Empty uses lrclib.net. Use a mirror if it does not respond. Proxy is host:port; empty follows the system.")
-        ) {
-            NLRow(icon: "network", title: L("Server address"), showsDivider: true) {
+        NLSection(L("Lyrics service")) {
+            NLRow(icon: "network", title: L("Server address")) {
                 NLTextField(
                     placeholder: LyricsNetwork.official.absoluteString,
                     text: $lyricsEndpoint,
@@ -829,29 +814,9 @@ struct Media: View {
                 }
             }
             if mediaController == .nowPlaying, !MusicManager.shared.isNowPlayingDeprecated {
-                NLDivider()
                 NLRow(icon: "pin", title: L("Pin to one app"), subtitle: pinSubtitle) {
                     NLSwitch(isOn: pinBinding, accessibilityLabel: L("Pin to one app"))
                 }
-                NLDivider()
-                NLFootnote(pinHint)
-            }
-            if mediaController == .neteaseCloudMusic {
-                NLDivider()
-                NLFootnote(L("Tracks the NetEase Cloud Music app only. Lyrics are looked up on NetEase first."))
-            }
-            if MusicManager.shared.isNowPlayingDeprecated {
-                NLDivider()
-                NLFootnote(
-                    L("YouTube Music requires this third-party app to be installed:"),
-                    link: (
-                        "pear-desktop",
-                        URL(string: "https://github.com/pear-devs/pear-desktop")!
-                    )
-                )
-            } else if mediaController == .nowPlaying {
-                NLDivider()
-                NLFootnote(L("Works with every media app."))
             }
         }
     }
@@ -884,18 +849,6 @@ struct Media: View {
         guard !pinnedPlayerBundle.isEmpty else { return nil }
         return String(
             format: L("Only %@ is tracked"),
-            appDisplayName(for: pinnedPlayerBundle))
-    }
-
-    /// Explanation shown under the toggle: how to pin, and what is currently
-    /// locked once a pin is in force. Only rendered in the Now Playing branch,
-    /// so no optional needed here.
-    private var pinHint: String {
-        if pinnedPlayerBundle.isEmpty {
-            return L("Turn this on while the app you want is playing. Only that app is tracked afterwards.")
-        }
-        return String(
-            format: L("Locked to %@. Playback in other apps no longer replaces what the notch shows."),
             appDisplayName(for: pinnedPlayerBundle))
     }
 
@@ -1033,8 +986,8 @@ struct QuickNoteSettings: View {
             }
 
             if target == .notes {
-                NLSection(L("Notes"), footer: L("Each save creates a new note; existing notes are never changed.")) {
-                    NLRow(icon: "folder", title: L("Default folder"), showsDivider: true) {
+                NLSection(L("Notes")) {
+                    NLRow(icon: "folder", title: L("Default folder")) {
                         NLSelect(options: folderOptions, selection: folderSelection, minWidth: 180)
                     }
 
@@ -1054,7 +1007,7 @@ struct QuickNoteSettings: View {
                     }
                 }
             } else {
-                NLSection("Obsidian", footer: L("Saved as a .md file, named after the first line.")) {
+                NLSection("Obsidian") {
                     NLRow(icon: "folder", title: L("Folder"),
                         subtitle: vaultLabel.isEmpty ? L("Not selected") : vaultLabel
                     ) {
@@ -1108,16 +1061,16 @@ struct CalendarSettings: View {
     var body: some View {
         NLPage(L("Calendar"), subtitle: L("Calendar and reminders in the notch."), icon: "calendar") {
             NLSection(L("Display")) {
-                NLRow(icon: "calendar", title: L("Show calendar"), showsDivider: true) {
+                NLRow(icon: "calendar", title: L("Show calendar")) {
                     NLSwitch(isOn: $showCalendar, accessibilityLabel: L("Show calendar"))
                 }
-                NLRow(icon: "checkmark.circle", title: L("Hide completed reminders"), showsDivider: true) {
+                NLRow(icon: "checkmark.circle", title: L("Hide completed reminders")) {
                     NLSwitch(isOn: $hideCompletedReminders, accessibilityLabel: L("Hide completed reminders"))
                 }
-                NLRow(icon: "calendar.badge.clock", title: L("Hide all-day events"), showsDivider: true) {
+                NLRow(icon: "calendar.badge.clock", title: L("Hide all-day events")) {
                     NLSwitch(isOn: $hideAllDayEvents, accessibilityLabel: L("Hide all-day events"))
                 }
-                NLRow(icon: "arrow.down.to.line", title: L("Auto-scroll to next event"), showsDivider: true) {
+                NLRow(icon: "arrow.down.to.line", title: L("Auto-scroll to next event")) {
                     NLSwitch(isOn: $autoScrollToNextEvent, accessibilityLabel: L("Auto-scroll to next event"))
                 }
                 NLRow(icon: "text.alignleft", title: L("Always show full event titles")) {
@@ -1172,7 +1125,6 @@ struct CalendarSettings: View {
                     NLRow(
                         title: item.title,
                         swatch: lighterColor(from: item.color),
-                        showsDivider: index < items.count - 1
                     ) {
                         NLSwitch(
                             isOn: Binding(
@@ -1208,10 +1160,10 @@ struct NLPermissionNotice: View {
 
             VStack(alignment: .leading, spacing: NLSpace.s2) {
                 Text(L("Permission not granted"))
-                    .font(NLFont.bodyStrong)
+                    .nlFontBody(NLFont.bodyStrong, weight: .semibold)
                     .foregroundStyle(NLColor.textPrimary)
                 Text(message)
-                    .font(NLFont.caption)
+                    .nlFontBody(NLFont.caption, pointSize: 11)
                     .foregroundStyle(NLColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(L("Open System Settings")) {
@@ -1260,14 +1212,14 @@ struct About: View {
                     HStack(spacing: NLSpace.s2) {
                         if showBuildNumber {
                             Text(Bundle.main.buildVersionNumber ?? "—")
-                                .font(NLFont.mono)
+                                .nlFontBody(NLFont.mono, pointSize: 12)
                                 .foregroundStyle(NLColor.textTertiary)
                         }
                         Text(Bundle.main.releaseVersionNumber ?? L("Unknown"))
-                            .font(NLFont.mono)
+                            .nlFontBody(NLFont.mono, pointSize: 12)
                             .foregroundStyle(NLColor.textSecondary)
                         Text(releaseName)
-                            .font(NLFont.mono)
+                            .nlFontBody(NLFont.mono, pointSize: 12)
                             .foregroundStyle(NLColor.textTertiary)
                     }
                     .contentShape(Rectangle())
@@ -1279,7 +1231,7 @@ struct About: View {
 
             UpdaterSettingsView(updater: updaterController.updater)
 
-            NLSection(L("Project"), footer: L("Notch Lyrics is an independent GPL-3.0 project.")) {
+            NLSection(L("Project")) {
                 NLRow(icon: "chevron.left.forwardslash.chevron.right", title: L("Source code"), subtitle: "github.com/huo241/notch-lyrics") {
                     Button(L("Open GitHub")) {
                         if let url = URL(string: "https://github.com/huo241/notch-lyrics") {
@@ -1323,10 +1275,10 @@ struct Shelf: View {
     var body: some View {
         NLPage(NotchViews.shelf.panelName, subtitle: L("A temporary file shelf, and sharing from it."), icon: NotchViews.shelf.panelIcon) {
             NLSection(L("General")) {
-                NLRow(icon: "tray.full", title: L("Enable shelf"), showsDivider: true) {
+                NLRow(icon: "tray.full", title: L("Enable shelf")) {
                     NLSwitch(isOn: $notchShelf, accessibilityLabel: L("Enable shelf"))
                 }
-                NLRow(icon: "arrow.down.doc", title: L("Larger drop area for dragging"), showsDivider: true) {
+                NLRow(icon: "arrow.down.doc", title: L("Larger drop area for dragging")) {
                     NLSwitch(isOn: $expandedDragDetection, accessibilityLabel: L("Larger drop area for dragging"))
                 }
                 .onChange(of: expandedDragDetection) {
@@ -1335,7 +1287,7 @@ struct Shelf: View {
                         object: nil
                     )
                 }
-                NLRow(icon: "doc.on.doc", title: L("Copy instead of move on drag"), showsDivider: true) {
+                NLRow(icon: "doc.on.doc", title: L("Copy instead of move on drag")) {
                     NLSwitch(isOn: $copyOnDrag, accessibilityLabel: L("Copy instead of move on drag"))
                 }
                 NLRow(icon: "trash", title: L("Remove after dragging")) {
@@ -1343,11 +1295,8 @@ struct Shelf: View {
                 }
             }
 
-            NLSection(
-                L("Quick Share"),
-                footer: L("Which service shares files from the shelf.")
-            ) {
-                NLRow(icon: "square.and.arrow.up", title: L("Service"), showsDivider: selectedProvider != nil) {
+            NLSection(L("Quick Share")) {
+                NLRow(icon: "square.and.arrow.up", title: L("Service")) {
                     NLSelect(
                         options: quickShareService.availableProviders.map {
                             NLSelectOption(value: $0.id, label: displayProviderName($0.id))
@@ -1362,12 +1311,10 @@ struct Shelf: View {
                         HStack(spacing: NLSpace.s2) {
                             providerIcon(selectedProvider)
                             Text(displayProviderName(selectedProvider.id))
-                                .font(NLFont.body)
+                                .nlFontBody()
                                 .foregroundStyle(NLColor.textSecondary)
                         }
                     }
-                } else {
-                    NLFootnote(L("No sharing services found yet."))
                 }
             }
         }
@@ -1390,6 +1337,7 @@ struct Shelf: View {
 }
 
 struct Appearance: View {
+    @Binding var background: NLBackground
     @ObservedObject var coordinator = NotchViewCoordinator.shared
     @Default(.sliderColor) private var sliderColor
     @Default(.settingsIconInNotch) private var settingsIconInNotch
@@ -1397,7 +1345,6 @@ struct Appearance: View {
     @Default(.playerColorTinting) private var playerColorTinting
     @Default(.hiddenTabs) private var hiddenTabs: [String]
     @Default(.animatedArtwork) private var animatedArtwork
-    @Default(.notchBackground) private var background
 
     var body: some View {
         NLPage(L("Appearance"), subtitle: L("Tabs and player tinting."), icon: "eye") {
@@ -1414,10 +1361,7 @@ struct Appearance: View {
     /// panel looks like, not which effects are enabled: deep black still uses
     /// a system material, and frosted still lets the artwork's colour through.
     private var backgroundSection: some View {
-        NLSection(
-            L("背景"),
-            footer: L("深黑保留一点材质感；磨砂是系统磨砂玻璃；透光让封面颜色从左侧漫过面板。")
-        ) {
+        NLSection(L("背景")) {
             NLRow(icon: "rectangle.fill", title: L("质感")) {
                 NLSegmented(
                     options: NLBackground.allCases.map {
@@ -1438,12 +1382,11 @@ struct Appearance: View {
     /// data stay exactly where they were, so turning it back on restores what was
     /// there instead of starting over.
     private var tabsSection: some View {
-        NLSection(L("Tabs"), footer: L("At least one tab always stays visible.")) {
+        NLSection(L("Tabs")) {
             ForEach(NotchViews.allCases, id: \.self) { view in
                 NLRow(
                     icon: view.panelIcon,
                     title: view.panelName,
-                    showsDivider: view != NotchViews.allCases.last
                 ) {
                     NLSwitch(isOn: visibility(for: view), accessibilityLabel: view.panelName)
                         .disabled(isLastVisible(view))
@@ -1487,7 +1430,7 @@ struct Appearance: View {
 
     private var generalSection: some View {
         NLSection(L("General")) {
-            NLRow(icon: "menubar.rectangle", title: L("Always show tabs"), showsDivider: true) {
+            NLRow(icon: "menubar.rectangle", title: L("Always show tabs")) {
                 NLSwitch(isOn: $coordinator.alwaysShowTabs, accessibilityLabel: L("Always show tabs"))
             }
             NLRow(icon: "gearshape", title: L("Show settings icon in notch")) {
@@ -1504,14 +1447,13 @@ struct Appearance: View {
                 icon: "play.rectangle.on.rectangle",
                 title: L("Animated cover art"),
                 subtitle: L("Only some Apple Music albums ship an animated cover; every other track keeps the still artwork."),
-                showsDivider: true
             ) {
                 NLSwitch(isOn: $animatedArtwork, accessibilityLabel: L("Animated cover art"))
             }
-            NLRow(icon: "waveform", title: L("Colored spectrogram"), showsDivider: true) {
+            NLRow(icon: "waveform", title: L("Colored spectrogram")) {
                 NLSwitch(isOn: $coloredSpectrogram, accessibilityLabel: L("Colored spectrogram"))
             }
-            NLRow(icon: "eyedropper", title: L("Tint player with album art"), showsDivider: true) {
+            NLRow(icon: "eyedropper", title: L("Tint player with album art")) {
                 NLSwitch(isOn: $playerColorTinting, accessibilityLabel: L("Tint player with album art"))
             }
             NLRow(icon: "paintpalette", title: L("Slider color")) {
@@ -1595,8 +1537,8 @@ struct Advanced: View {
     // MARK: - Accent color
 
     private var accentSection: some View {
-        NLSection(L("Accent color"), footer: L("A custom color only affects this app's controls.")) {
-            NLRow(icon: "paintpalette", title: L("Accent color"), showsDivider: true) {
+        NLSection(L("Accent color")) {
+            NLRow(icon: "paintpalette", title: L("Accent color")) {
                 NLSegmented(
                     options: [
                         NLSegmentedOption(value: false, label: L("Use System")),
@@ -1610,7 +1552,7 @@ struct Advanced: View {
                 VStack(alignment: .leading, spacing: NLSpace.s4) {
                     VStack(alignment: .leading, spacing: NLSpace.s2) {
                         Text(L("Presets"))
-                            .font(NLFont.caption)
+                            .nlFontBody(NLFont.caption, pointSize: 11)
                             .foregroundStyle(NLColor.textSecondary)
 
                         HStack(spacing: NLSpace.s3) {
@@ -1629,15 +1571,15 @@ struct Advanced: View {
                         }
                     }
 
-                    NLDivider()
+                    NLSectionHairline()
 
                     HStack(spacing: NLSpace.s3) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L("Custom color"))
-                                .font(NLFont.body)
+                                .nlFontBody()
                                 .foregroundStyle(NLColor.textPrimary)
                             Text(L("Pick any color."))
-                                .font(NLFont.caption)
+                                .nlFontBody(NLFont.caption, pointSize: 11)
                                 .foregroundStyle(NLColor.textSecondary)
                         }
 
@@ -1715,10 +1657,10 @@ struct Advanced: View {
 
     private var windowBehaviourSection: some View {
         NLSection(L("Behavior")) {
-            NLRow(icon: "rectangle", title: L("Hide title bar"), showsDivider: true) {
+            NLRow(icon: "rectangle", title: L("Hide title bar")) {
                 NLSwitch(isOn: $hideTitleBar, accessibilityLabel: L("Hide title bar"))
             }
-            NLRow(icon: "lock", title: L("Show notch on lock screen"), showsDivider: true) {
+            NLRow(icon: "lock", title: L("Show notch on lock screen")) {
                 NLSwitch(isOn: $showOnLockScreen, accessibilityLabel: L("Show notch on lock screen"))
             }
             NLRow(icon: "video.slash", title: L("Hide from screen recording")) {
@@ -1822,7 +1764,7 @@ struct AccentCircleButton: View {
 struct Shortcuts: View {
     var body: some View {
         NLPage(L("Shortcuts"), subtitle: L("Global shortcuts."), icon: "keyboard") {
-            NLSection(L("Sneak peek"), footer: L("Shows the title and artist below the notch.")) {
+            NLSection(L("Sneak peek")) {
                 NLRow(icon: "eye", title: L("Toggle Sneak Peek")) {
                     KeyboardShortcuts.Recorder<EmptyView>(for: .toggleSneakPeek)
                         .frame(width: 150)
@@ -1858,11 +1800,8 @@ struct StatsSettings: View {
             subtitle: L("CPU, GPU, memory and disk, in the notch."),
             icon: NotchViews.stats.panelIcon
         ) {
-            NLSection(
-                L("Alerts"),
-                footer: L("Red appears only when the temperature is high or disk space is low.")
-            ) {
-                NLRow(icon: "thermometer.high", title: L("High temperature"), showsDivider: true) {
+            NLSection(L("Alerts")) {
+                NLRow(icon: "thermometer.high", title: L("High temperature")) {
                     sliderRow($hotTemperature, range: 60...100, step: 1, unit: "°C")
                 }
                 NLRow(icon: "internaldrive", title: L("Low disk space")) {
@@ -1880,7 +1819,7 @@ struct StatsSettings: View {
     ) -> some View {
         HStack(spacing: NLSpace.s3) {
             Text("\(String(format: "%.0f", value.wrappedValue)) \(unit)")
-                .font(NLFont.mono)
+                .nlFontBody(NLFont.mono, pointSize: 12)
                 .foregroundStyle(NLColor.textSecondary)
                 .frame(minWidth: 48, alignment: .trailing)
             NLSlider(value: value, range: range, step: step, width: 150)
@@ -1930,13 +1869,8 @@ struct WeatherSettings: View {
     // MARK: - Location
 
     private var locationSection: some View {
-        NLSection(
-            L("Location"),
-            footer: autoLocate
-                ? L("Uses your network address, so no permission is needed. Turn it off if it picks the wrong city.")
-                : L("Search by Chinese, pinyin or English name. Results come from OpenStreetMap.")
-        ) {
-            NLRow(icon: "location", title: L("Automatic location"), showsDivider: !autoLocate) {
+        NLSection(L("Location")) {
+            NLRow(icon: "location", title: L("Automatic location")) {
                 NLSwitch(isOn: $autoLocate, accessibilityLabel: L("Automatic location"))
             }
             .onChange(of: autoLocate) { _, isOn in
@@ -1956,14 +1890,13 @@ struct WeatherSettings: View {
                 NLRow(icon: "mappin", title: L("Selected city"),
                     subtitle: manager.manualPlace?.subtitle.isEmpty == false
                         ? manager.manualPlace?.subtitle : nil,
-                    showsDivider: true
                 ) {
                     Text(manager.manualPlace?.name ?? L("Not selected"))
-                        .font(NLFont.body)
+                        .nlFontBody()
                         .foregroundStyle(NLColor.textSecondary)
                 }
 
-                NLRow(icon: "magnifyingglass", title: L("Search city"), subtitle: searchMessage, showsDivider: true) {
+                NLRow(icon: "magnifyingglass", title: L("Search city"), subtitle: searchMessage) {
                     HStack(spacing: NLSpace.s3) {
                         if isSearching {
                             ProgressView().controlSize(.small)
@@ -1999,7 +1932,7 @@ struct WeatherSettings: View {
                     }
                 }
 
-                NLRow(icon: "building.2", title: L("Popular cities"), showsDivider: !results.isEmpty) {
+                NLRow(icon: "building.2", title: L("Popular cities")) {
                     NLSelect(
                         options: WeatherManager.builtInPlaces.map {
                             NLSelectOption(value: $0, label: $0.name)
@@ -2013,7 +1946,6 @@ struct WeatherSettings: View {
                     NLListRow(
                         title: result.place.name,
                         subtitle: result.place.subtitle.isEmpty ? nil : result.place.subtitle,
-                        showsDivider: index < results.count - 1,
                         onTap: { select(result.place) }
                     ) {
                         if manager.manualPlace?.id == result.place.id {
@@ -2030,8 +1962,8 @@ struct WeatherSettings: View {
     // MARK: - Display
 
     private var displaySection: some View {
-        NLSection(L("Display"), footer: L("The background follows the weather and time of day; animating it costs the most battery.")) {
-            NLRow(icon: "cloud.sun", title: L("Animated sky background"), showsDivider: true) {
+        NLSection(L("Display")) {
+            NLRow(icon: "cloud.sun", title: L("Animated sky background")) {
                 NLSwitch(isOn: $animated, accessibilityLabel: L("Animated sky background"))
             }
             NLRow(icon: "calendar.day.timeline.left", title: L("Show week view")) {
@@ -2043,12 +1975,12 @@ struct WeatherSettings: View {
     // MARK: - State
 
     private var statusSection: some View {
-        NLSection(L("Status"), footer: L("Data from Open-Meteo; no key needed.")) {
+        NLSection(L("Status")) {
             if let snapshot = manager.snapshot {
-                NLRow(icon: "mappin.and.ellipse", title: L("Current city"), showsDivider: true) {
+                NLRow(icon: "mappin.and.ellipse", title: L("Current city")) {
                     HStack(spacing: NLSpace.s2) {
                         Text(manager.resolvedPlace?.name ?? snapshot.placeName)
-                            .font(NLFont.body)
+                            .nlFontBody()
                             .foregroundStyle(NLColor.textSecondary)
                         if manager.resolvedFromIP {
                             NLBadge(text: L("Network location"))
@@ -2058,12 +1990,11 @@ struct WeatherSettings: View {
 
                 NLRow(icon: "cloud.sun", title: L("Current conditions"),
                     subtitle: "\(Int(snapshot.temperature.rounded()))° · \(WeatherCode.label(snapshot.code))",
-                    showsDivider: true
                 )
 
-                NLRow(icon: "clock.arrow.circlepath", title: L("Updated"), showsDivider: true) {
+                NLRow(icon: "clock.arrow.circlepath", title: L("Updated")) {
                     Text(snapshot.fetchedAt, style: .time)
-                        .font(NLFont.body)
+                        .nlFontBody()
                         .foregroundStyle(NLColor.textSecondary)
                 }
 
@@ -2071,7 +2002,7 @@ struct WeatherSettings: View {
                     HStack(spacing: NLSpace.s3) {
                         if let error = manager.errorMessage {
                             Text(error)
-                                .font(NLFont.caption)
+                                .nlFontBody(NLFont.caption, pointSize: 11)
                                 .foregroundStyle(NLColor.textSecondary)
                         }
                         Button(L("Refresh now")) {

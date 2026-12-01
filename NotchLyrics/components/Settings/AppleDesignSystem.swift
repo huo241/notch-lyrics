@@ -134,8 +134,8 @@ enum NLBackground: String, CaseIterable, Identifiable, Defaults.Serializable {
 /// A settings-window colour whose dark value is chosen per background style.
 /// The window is pinned to darkAqua (see SettingsWindowController), so the
 /// dark branch is what actually renders: the three backgrounds are qualities
-/// of a dark surface, and the style is passed in by a view holding
-/// `@Default(.notchBackground)` so switching the picker re-resolves
+/// of a dark surface, and the style is passed in via `settingsNotchBackground`
+/// environment (or explicit parameters) so switching the picker re-resolves
 /// immediately. A dynamic provider that reads the default itself can be
 /// cached and go stale, which is why the style is threaded through explicitly.
 /// The light branch only serves Xcode previews and the `-appearance-light`
@@ -174,9 +174,16 @@ enum NLSettingsSurface {
         nlSettingsDynamic(
             0xF5F5F7, style,
             deep: (0x08080B, 0.95),
-            frosted: (0x1F2025, 0.62),
-            clear: (0x1F2128, 0.34)
+            frosted: (0x1F2025, 0.18),
+            clear: (0x1F2128, 0.08)
         )
+    }
+
+    /// Opaque AppKit fill for the settings window shell. Translucent `page`
+    /// colours can composite through to a hidden private CGSSpace layer (blank
+    /// desktop flash) without changing `ManagedSpaceID`.
+    static func windowFillNSColor(_ style: NLBackground) -> NSColor {
+        titlebarNSColor(style)
     }
 
     /// Group cards. In Deep Black they read as solid dark tiles; in Frosted and
@@ -186,7 +193,7 @@ enum NLSettingsSurface {
             0xFFFFFF, style,
             deep: (0x18181B, 0.94),
             frosted: (0xFFFFFF, 0.055),
-            clear: (0xFFFFFF, 0.048)
+            clear: (0xFFFFFF, 0.10)
         ))
     }
 
@@ -195,8 +202,8 @@ enum NLSettingsSurface {
         Color(nsColor: nlSettingsDynamic(
             0xF9F9FB, lightAlpha: 0.82, style,
             deep: (0x101013, 0.86),
-            frosted: (0x2E2E32, 0.55),
-            clear: (0x2E2F36, 0.34)
+            frosted: (0x2E2E32, 0.28),
+            clear: (0x2E2F36, 0.16)
         ))
     }
 
@@ -223,9 +230,10 @@ enum NLSettingsSurface {
             0xFFFFFF, lightAlpha: 0, style,
             deep: (0xFFFFFF, 0.07),
             frosted: (0xFFFFFF, 0.09),
-            clear: (0xFFFFFF, 0.10)
+            clear: (0xFFFFFF, 0.11)
         ))
     }
+
 }
 
 /// The settings window is one system material with a single scrim over it.
@@ -243,6 +251,20 @@ struct NLSettingsBackdrop: View {
             NLSettingsSurface.page(style)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Settings background environment
+
+/// Single source inside the settings window tree (`SettingsView` holds `@Default`).
+private struct SettingsNotchBackgroundKey: EnvironmentKey {
+    static let defaultValue: NLBackground = .frosted
+}
+
+extension EnvironmentValues {
+    var settingsNotchBackground: NLBackground {
+        get { self[SettingsNotchBackgroundKey.self] }
+        set { self[SettingsNotchBackgroundKey.self] = newValue }
     }
 }
 
@@ -288,6 +310,10 @@ enum NLColor {
     /// --border-hairline / --border-divider / --border-strong
     static var borderHairline: Color { Color(nsColor: nlDynamic(0xE0E0E0, 0x3A3A3C)) }
     static var borderDivider: Color { Color(nsColor: nlDynamic(0xF0F0F0, 0x2F2F31)) }
+    /// 0.5pt hairline between settings subgroups — lighter than `borderDivider`.
+    static var sectionHairline: Color {
+        Color(nsColor: nlDynamic(0x000000, 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.10))
+    }
     static var borderStrong: Color { Color(nsColor: nlDynamic(0xD2D2D7, 0x48484A)) }
 
     // MARK: - Metric accents
@@ -358,11 +384,16 @@ struct NotchBackdrop: View {
     var style: NLBackground
     var isOpen: Bool
     var palette: [NSColor]
+    @ObservedObject private var coordinator = NotchViewCoordinator.shared
 
     var body: some View {
         ZStack {
             if isOpen {
-                VisualEffectView(material: .popover, blendingMode: .behindWindow)
+                // Settings already has a behind-window material. A second one
+                // on the notch makes WindowServer flash a private Space.
+                if !coordinator.isSettingsWindowOpen {
+                    VisualEffectView(material: .popover, blendingMode: .behindWindow)
+                }
 
                 // A translucent black rather than an opaque fill, so even the
                 // deepest theme still has a material faintly present under it.
@@ -397,7 +428,7 @@ struct NotchBackdrop: View {
 /// 全部是静态层:每次换歌才算一次色板,不逐帧重算。
 struct NotchScatterLight: View {
     let palette: [NSColor]
-    /// 三档背景给出的强度:deep 0.45 / frosted 1.0 / clear 1.2。
+    /// 三档背景给出的强度:deep 0.45 / frosted 1.0 / clear 0.45。
     var strength: Double
 
     var body: some View {
@@ -470,6 +501,52 @@ enum NLFont {
     static var mono: Font { .system(size: 12, design: .monospaced) }
 }
 
+// MARK: - Line height (settings typography)
+//
+// Apply with `nlFontBody()` / `nlFontTitle()` on `Text` (or any `View`) after
+// localization. Title styles stay at 1.2×; body, caption, and footnotes use
+// 1.7× so wrapped settings copy does not feel cramped.
+
+enum NLLeading {
+    static let titleRatio: CGFloat = 1.2
+    static let bodyRatio: CGFloat = 1.7
+
+    static func lineSpacing(pointSize: CGFloat, weight: NSFont.Weight, ratio: CGFloat) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: pointSize, weight: weight)
+        let natural = font.ascender - font.descender + font.leading
+        let target = pointSize * ratio
+        return max(0, target - natural)
+    }
+}
+
+extension View {
+    /// `leading` is for copy that wraps. Single-line row titles and fixed-height
+    /// controls leave it off: SwiftUI adds `lineSpacing` to a one-line `Text`,
+    /// which makes those rows taller than the 44pt switch rows beside them.
+    func nlFontBody(
+        _ style: Font = NLFont.body,
+        pointSize: CGFloat = 13,
+        weight: NSFont.Weight = .regular,
+        leading: Bool = true
+    ) -> some View {
+        self.font(style)
+            .lineSpacing(
+                leading
+                    ? NLLeading.lineSpacing(pointSize: pointSize, weight: weight, ratio: NLLeading.bodyRatio)
+                    : 0
+            )
+    }
+
+    func nlFontTitle(
+        _ style: Font,
+        pointSize: CGFloat,
+        weight: NSFont.Weight = .semibold
+    ) -> some View {
+        self.font(style)
+            .lineSpacing(NLLeading.lineSpacing(pointSize: pointSize, weight: weight, ratio: NLLeading.titleRatio))
+    }
+}
+
 // MARK: - Spacing / radii / shadows / motion
 
 enum NLSpace {
@@ -491,10 +568,13 @@ enum NLSpace {
 }
 
 enum NLRadius {
-    static let control: CGFloat = 6
-    static let card: CGFloat = 10
+    /// Cards and grouped panels.
+    static let card: CGFloat = 12
+    /// Buttons, fields, tabs, chips.
+    static let control: CGFloat = 8
     static let window: CGFloat = 12
-    static let pill: CGFloat = 9999
+    /// Thin tracks (sliders, progress rails).
+    static let rail: CGFloat = 2
 }
 
 /// Window and popover chrome only. Surfaces, controls and cards are flat.
@@ -532,6 +612,12 @@ enum NLNotch {
     static let dim: Color = .white.opacity(0.45)
     static let faint: Color = .white.opacity(0.4)
     static let whisper: Color = .white.opacity(0.36)
+
+    /// Header tab bar glyphs — selected stays full white; unselected is readable on clear glass.
+    static let tabIconSelected: Color = .white
+    static let tabIconUnselected: Color = inkSoft
+    static let tabIconPointSize: CGFloat = 15
+    static let tabHitSize: CGFloat = 40
 
     // Type — fixed sizes, but declared once so the strip stays coherent.
     static let metricNumber = Font.system(size: 19, weight: .semibold, design: .rounded)
@@ -579,6 +665,8 @@ enum NLNotch {
     // Stats capsule card — standard-theme fill / stroke (vivid uses the metric accent).
     static let cellFill: Color = Color.white.opacity(0.06)
     static let cellStroke: Color = Color.white.opacity(0.08)
+    /// Open-pane group separators — hairline only, no nested card chrome.
+    static let hairlineWidth: CGFloat = 0.5
     // Network metric default tints (download reads brighter than upload).
     static let netDown: Color = Color.white.opacity(0.85)
     static let netDownSoft: Color = Color.white.opacity(0.78)
@@ -744,16 +832,17 @@ enum NLShelf {
     // Tile geometry — the file/link/text tile and its thumbnail.
     static let itemWidth: CGFloat = 105
     static let iconSize: CGFloat = 56
-    static let cardRadius: CGFloat = 12
+    static let cardRadius: CGFloat = NLRadius.card
     /// Outer panel stroke radius (slightly larger than the tile).
-    static let panelRadius: CGFloat = 16
+    static let panelRadius: CGFloat = NLRadius.card
 
     // Tile / drag-preview name text.
-    static let nameFont = Font.system(size: 12, weight: .medium)
+    /// Staged file names — 13pt semibold: readable in a tight grid without title-scale type.
+    static let nameFont = Font.system(size: 13, weight: .semibold)
     /// Text sitting on the accent-filled drag-preview chip.
     static let nameOnAccent: Color = .white
     /// The drag-preview chip radius (accent-filled label behind the name).
-    static let chipRadius: CGFloat = 4
+    static let chipRadius: CGFloat = NLRadius.control
 
     // MARK: - Drop zone (the AirDrop / share square + the panel outline)
     static let dropTop: Color = .black.opacity(0.35)
@@ -768,22 +857,38 @@ enum NLShelf {
     static let circleFillIdle: Color = .white.opacity(0.09)
     static let providerText: Color = .white.opacity(0.8)
     static let loadingFill: Color = .black.opacity(0.3)
+
+    /// Shelf panel copy — same ink as the AirDrop label so the two columns match.
+    static let panelTitle: Color = providerText
+    static let panelCaption: Color = .white.opacity(0.72)
+    static let itemName: Color = providerText
+    static let emptyIconPrimary: Color = .white.opacity(0.85)
+    static let emptyIconSecondary: Color = .white.opacity(0.55)
 }
 
 // MARK: - Dividers
 
+enum NLHairline {
+    static let thickness: CGFloat = 0.5
+}
+
 struct NLDivider: View {
     var body: some View {
         Rectangle()
-            .fill(NLColor.borderDivider)
-            .frame(height: 1)
+            .fill(NLColor.sectionHairline)
+            .frame(height: NLHairline.thickness)
     }
 }
 
-/// Row divider: inset to where the row's text starts, which is what makes the
-/// hairline read as a separation between rows rather than under the whole card.
-/// The inset is 16pt on an icon-less row and 16 + 22 + 10 when an icon precedes
-/// the text, so the line always begins under the label.
+/// Between subgroups inside one card — not between every row.
+struct NLSectionHairline: View {
+    var body: some View {
+        NLDivider()
+            .padding(.vertical, NLSpace.s2)
+    }
+}
+
+/// Deprecated: rows in a group are separated by `NLSection` spacing, not hairlines.
 struct NLRowDivider: View {
     var inset: CGFloat = NLSpace.rowPadding
 
@@ -792,10 +897,7 @@ struct NLRowDivider: View {
     }
 
     var body: some View {
-        Rectangle()
-            .fill(NLColor.borderDivider)
-            .frame(height: 1)
-            .padding(.leading, inset)
+        EmptyView()
     }
 }
 
@@ -806,20 +908,23 @@ struct NLBadge: View {
 
     var body: some View {
         Text(LocalizedStringKey(text))
-            .font(NLFont.caption)
+            .nlFontBody(NLFont.caption, pointSize: 11)
             .foregroundStyle(NLColor.textSecondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
             .background(NLColor.panel)
-            .clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(NLColor.borderHairline, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: NLRadius.control, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: NLRadius.control, style: .continuous)
+                    .strokeBorder(NLColor.borderHairline, lineWidth: 1)
+            )
     }
 }
 
 // MARK: - Settings group (themed translucent card + radius-card; hairline only in Dark Mode)
 
 struct NLSection<Content: View>: View {
-    @Default(.notchBackground) private var background
+    @Environment(\.settingsNotchBackground) private var background
 
     private let title: String?
     private let badge: String?
@@ -844,14 +949,14 @@ struct NLSection<Content: View>: View {
                 HStack(spacing: NLSpace.s2) {
                     if let title {
                         Text(LocalizedStringKey(title))
-                            .font(NLFont.title)
+                            .nlFontTitle(NLFont.title, pointSize: 13)
                             .foregroundStyle(NLColor.textSecondary)
                     }
                     if let badge { NLBadge(text: badge) }
                 }
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: NLSpace.s2) {
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -864,7 +969,7 @@ struct NLSection<Content: View>: View {
 
             if let footer {
                 Text(LocalizedStringKey(footer))
-                    .font(NLFont.caption)
+                    .nlFontBody(NLFont.caption, pointSize: 11)
                     .foregroundStyle(NLColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, NLSpace.rowPadding)
@@ -887,11 +992,11 @@ struct NLFootnote: View {
     var body: some View {
         HStack(spacing: NLSpace.s1) {
             Text(LocalizedStringKey(text))
-                .font(NLFont.caption)
+                .nlFontBody(NLFont.caption, pointSize: 11)
                 .foregroundStyle(NLColor.textSecondary)
             if let link {
                 Link(LocalizedStringKey(link.label), destination: link.url)
-                    .font(NLFont.caption)
+                    .nlFontBody(NLFont.caption, pointSize: 11)
                     .foregroundStyle(NLColor.accent)
             }
         }
@@ -967,13 +1072,13 @@ struct NLRow<Trailing: View>: View {
                     VStack(alignment: .leading, spacing: NLSpace.s1) {
                         HStack(spacing: NLSpace.s2) {
                             Text(LocalizedStringKey(title))
-                                .font(NLFont.body)
+                                .nlFontBody(leading: false)
                                 .foregroundStyle(isEnabled ? NLColor.textPrimary : NLColor.textTertiary)
                             if let badge { NLBadge(text: badge) }
                         }
                         if let subtitle {
                             Text(LocalizedStringKey(subtitle))
-                                .font(NLFont.caption)
+                                .nlFontBody(NLFont.caption, pointSize: 11)
                                 .foregroundStyle(
                                     isEnabled ? NLColor.textSecondary : NLColor.textTertiary
                                 )
@@ -989,9 +1094,6 @@ struct NLRow<Trailing: View>: View {
             .padding(.horizontal, NLSpace.rowPadding)
             .frame(minHeight: NLSpace.rowHeight)
 
-            if showsDivider {
-                NLRowDivider(inset: NLSpace.rowPadding + (icon == nil ? 0 : iconSize + iconGap))
-            }
         }
     }
 }
@@ -1033,11 +1135,11 @@ struct NLNavRow: View {
                 HStack(spacing: NLSpace.s2) {
                     VStack(alignment: .leading, spacing: NLSpace.s1) {
                         Text(LocalizedStringKey(title))
-                            .font(NLFont.body)
+                            .nlFontBody(leading: false)
                             .foregroundStyle(isEnabled ? NLColor.textPrimary : NLColor.textTertiary)
                         if let subtitle {
                             Text(LocalizedStringKey(subtitle))
-                                .font(NLFont.caption)
+                                .nlFontBody(NLFont.caption, pointSize: 11)
                                 .foregroundStyle(NLColor.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -1047,7 +1149,7 @@ struct NLNavRow: View {
 
                     if let value {
                         Text(value)
-                            .font(NLFont.body)
+                            .nlFontBody(leading: false)
                             .foregroundStyle(valueIsAccent ? NLColor.accent : NLColor.textSecondary)
                     }
 
@@ -1066,48 +1168,14 @@ struct NLNavRow: View {
             .onHover { isHovering = $0 }
             .animation(.easeOut(duration: NLMotion.hover), value: isHovering)
 
-            if showsDivider { NLRowDivider() }
         }
     }
 }
 
-// MARK: - Switch (38×24 pill, 20pt white knob, 14pt travel, opacity .5 when disabled)
-
-struct NLSwitchToggleStyle: ToggleStyle {
-    func makeBody(configuration: ToggleStyleConfiguration) -> some View {
-        SwitchBody(configuration: configuration)
-    }
-
-    private struct SwitchBody: View {
-        let configuration: ToggleStyleConfiguration
-        @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        var body: some View {
-            Button {
-                configuration.isOn.toggle()
-            } label: {
-                Capsule()
-                    .fill(configuration.isOn ? NLColor.accent : NLColor.fillNeutral)
-                    .frame(width: 38, height: 24)
-                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                        Circle()
-                            .fill(.white)
-                            .frame(width: 20, height: 20)
-                            .shadow(color: .black.opacity(0.18), radius: 1, y: 1)
-                            .padding(2)
-                    }
-                    .opacity(isEnabled ? 1 : 0.5)
-                    .animation(
-                        reduceMotion ? nil : .easeInOut(duration: NLMotion.toggle),
-                        value: configuration.isOn
-                    )
-            }
-            .buttonStyle(.plain)
-            .contentShape(Capsule())
-        }
-    }
-}
+// MARK: - Switch
+//
+// System `ToggleStyle.switch` (NSSwitch): capsule track, system gray when off,
+// accent when on, white knob. A drawn rounded rect does not match System Settings.
 
 struct NLSwitch: View {
     @Binding var isOn: Bool
@@ -1116,7 +1184,9 @@ struct NLSwitch: View {
     var body: some View {
         Toggle("", isOn: $isOn)
             .labelsHidden()
-            .toggleStyle(NLSwitchToggleStyle())
+            .toggleStyle(.switch)
+            .controlSize(.regular)
+            .tint(NLColor.accent)
             .accessibilityLabel(LocalizedStringKey(accessibilityLabel ?? ""))
     }
 }
@@ -1151,7 +1221,7 @@ struct NLCheckbox: View {
                     }
 
                 Text(LocalizedStringKey(title))
-                    .font(NLFont.body)
+                    .nlFontBody()
                     .foregroundStyle(isEnabled ? NLColor.textPrimary : NLColor.textTertiary)
             }
             .contentShape(Rectangle())
@@ -1240,7 +1310,7 @@ struct NLButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(NLFont.button)
+                .nlFontBody(NLFont.button)
                 .foregroundStyle(foreground)
                 .padding(.horizontal, 14)
                 .frame(height: height)
@@ -1285,7 +1355,7 @@ struct NLMiniButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(NLFont.mini)
+                .nlFontBody(NLFont.mini, pointSize: 12)
                 .foregroundStyle(isEnabled ? NLColor.textPrimary : NLColor.textTertiary)
                 .padding(.horizontal, 10)
                 .frame(height: 22)
@@ -1308,7 +1378,7 @@ struct NLMiniButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Pop-up select (22pt tall, 8pt padding, border-strong, 10pt chevrons)
+// MARK: - Pop-up select (24pt tall, same as the switch, 8pt padding, border-strong)
 //
 // Deliberately not SwiftUI's `Menu`: on macOS 26 it paints its own blue chevron
 // over the left edge of the label and discards custom strokes and fills. A
@@ -1345,12 +1415,12 @@ struct NLSelect<Value: Hashable>: View {
             HStack(spacing: NLSpace.s2) {
                 if localizesLabel {
                     Text(LocalizedStringKey(currentLabel))
-                        .font(NLFont.body)
+                        .nlFontBody(leading: false)
                         .foregroundStyle(isEnabled ? NLColor.textPrimary : NLColor.textTertiary)
                         .lineLimit(1)
                 } else {
                     Text(verbatim: currentLabel)
-                        .font(NLFont.body)
+                        .nlFontBody(leading: false)
                         .foregroundStyle(isEnabled ? NLColor.textPrimary : NLColor.textTertiary)
                         .lineLimit(1)
                 }
@@ -1360,7 +1430,7 @@ struct NLSelect<Value: Hashable>: View {
                     .foregroundStyle(NLColor.textSecondary)
             }
             .padding(.horizontal, NLSpace.s2)
-            .frame(height: 22)
+            .frame(height: 24)
             .frame(minWidth: minWidth, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: NLRadius.control, style: .continuous)
@@ -1458,11 +1528,11 @@ struct NLMenuItem: View {
 
                 if localizesTitle {
                     Text(LocalizedStringKey(title))
-                        .font(NLFont.body)
+                        .nlFontBody(leading: false)
                         .foregroundStyle(labelColor)
                 } else {
                     Text(verbatim: title)
-                        .font(NLFont.body)
+                        .nlFontBody(leading: false)
                         .foregroundStyle(labelColor)
                 }
 
@@ -1470,7 +1540,7 @@ struct NLMenuItem: View {
 
                 if let shortcut {
                     Text(shortcut)
-                        .font(NLFont.caption)
+                        .nlFontBody(NLFont.caption, pointSize: 11)
                         .foregroundStyle(
                             isHovering ? Color.white.opacity(0.75) : NLColor.textTertiary)
                 }
@@ -1510,7 +1580,7 @@ struct NLMenuSeparator: View {
 /// sits a shade darker than the white group cards underneath. It reads as "you
 /// are here" rather than as a document title, which is why the icon leads.
 struct NLPageHeader: View {
-    @Default(.notchBackground) private var background
+    @Environment(\.settingsNotchBackground) private var background
 
     let title: String
     var subtitle: String?
@@ -1530,12 +1600,12 @@ struct NLPageHeader: View {
             }
 
             Text(LocalizedStringKey(title))
-                .font(NLFont.hero)
+                .nlFontTitle(NLFont.hero, pointSize: 20)
                 .foregroundStyle(NLColor.textPrimary)
 
             if let subtitle {
                 Text(LocalizedStringKey(subtitle))
-                    .font(NLFont.caption)
+                    .nlFontBody(NLFont.caption, pointSize: 11)
                     .foregroundStyle(NLColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1601,7 +1671,7 @@ struct NLSidebarGroup: Identifiable {
 }
 
 struct NLSidebar: View {
-    @Default(.notchBackground) private var background
+    @Environment(\.settingsNotchBackground) private var background
     @Binding var selection: String
     let groups: [NLSidebarGroup]
     /// Pass a binding to show the search field and filter the nav items by it.
@@ -1652,7 +1722,7 @@ struct NLSidebar: View {
                         }
                         if let title = entry.element.group.title {
                             Text(LocalizedStringKey(title))
-                                .font(NLFont.caption)
+                                .nlFontBody(NLFont.caption, pointSize: 11)
                                 .foregroundStyle(NLColor.textTertiary)
                                 .padding(.horizontal, NLSpace.s2)
                                 .padding(.bottom, NLSpace.s1)
@@ -1697,7 +1767,7 @@ struct NLAccountBlock: View {
                         .resizable()
                         .interpolation(.high)
                 } else {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: NLRadius.control, style: .continuous)
                         .fill(NLColor.panel)
                 }
             }
@@ -1705,10 +1775,10 @@ struct NLAccountBlock: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(LocalizedStringKey(title))
-                    .font(NLFont.title)
+                    .nlFontTitle(NLFont.title, pointSize: 13)
                     .foregroundStyle(NLColor.textPrimary)
                 Text(LocalizedStringKey(subtitle))
-                    .font(NLFont.caption)
+                    .nlFontBody(NLFont.caption, pointSize: 11)
                     .foregroundStyle(NLColor.textSecondary)
             }
 
@@ -1850,11 +1920,11 @@ struct NLSlider: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Capsule()
+            RoundedRectangle(cornerRadius: NLRadius.rail, style: .continuous)
                 .fill(NLColor.fillNeutral)
                 .frame(height: 4)
 
-            Capsule()
+            RoundedRectangle(cornerRadius: NLRadius.rail, style: .continuous)
                 .fill(NLColor.accent)
                 .frame(width: max(0, CGFloat(fraction) * width), height: 4)
 
@@ -1913,13 +1983,13 @@ struct NLTextField: View {
             HStack(spacing: NLSpace.s2) {
                 TextField("", text: $text)
                     .textFieldStyle(.plain)
-                    .font(NLFont.body)
+                    .nlFontBody()
                     .foregroundStyle(NLColor.textPrimary)
                     .focused($isFocused)
                     .overlay(alignment: .leading) {
                         if text.isEmpty {
                             Text(LocalizedStringKey(placeholder))
-                                .font(NLFont.body)
+                                .nlFontBody()
                                 .foregroundStyle(NLColor.textTertiary)
                                 .allowsHitTesting(false)
                         }
@@ -1952,7 +2022,7 @@ struct NLTextField: View {
 
             if isError, let errorText {
                 Text(LocalizedStringKey(errorText))
-                    .font(NLFont.caption)
+                    .nlFontBody(NLFont.caption, pointSize: 11)
                     .foregroundStyle(NLColor.destructive)
                     .lineLimit(1)
             }
@@ -1977,13 +2047,13 @@ struct NLSearchField: View {
 
             TextField("", text: $text)
                 .textFieldStyle(.plain)
-                .font(NLFont.body)
+                .nlFontBody()
                 .foregroundStyle(NLColor.textPrimary)
                 .focused($isFocused)
                 .overlay(alignment: .leading) {
                     if text.isEmpty {
                         Text(LocalizedStringKey(placeholder))
-                            .font(NLFont.body)
+                            .nlFontBody()
                             .foregroundStyle(NLColor.textTertiary)
                             .allowsHitTesting(false)
                     }
@@ -2025,7 +2095,7 @@ struct NLEmptyState: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: NLRadius.card, style: .continuous)
                 .fill(NLColor.panel)
                 .frame(width: 96, height: 96)
                 .overlay {
@@ -2038,13 +2108,13 @@ struct NLEmptyState: View {
                 .padding(.bottom, NLSpace.group)
 
             Text(LocalizedStringKey(title))
-                .font(NLFont.titleLg)
+                .nlFontTitle(NLFont.titleLg, pointSize: 17)
                 .foregroundStyle(NLColor.textPrimary)
                 .padding(.bottom, NLSpace.s1)
 
             if let message {
                 Text(LocalizedStringKey(message))
-                    .font(NLFont.caption)
+                    .nlFontBody(NLFont.caption, pointSize: 11)
                     .foregroundStyle(NLColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.bottom, NLSpace.group)
@@ -2102,12 +2172,12 @@ struct NLListRow<Trailing: View>: View {
 
                 VStack(alignment: .leading, spacing: NLSpace.s1) {
                     Text(LocalizedStringKey(title))
-                        .font(NLFont.body)
+                        .nlFontBody()
                         .foregroundStyle(isSelected ? NLColor.textOnAccent : NLColor.textPrimary)
                         .lineLimit(1)
                     if let subtitle {
                         Text(LocalizedStringKey(subtitle))
-                            .font(NLFont.caption)
+                            .nlFontBody(NLFont.caption, pointSize: 11)
                             .foregroundStyle(
                                 isSelected
                                     ? NLColor.textOnAccent.opacity(0.8) : NLColor.textSecondary
@@ -2133,7 +2203,6 @@ struct NLListRow<Trailing: View>: View {
             .onTapGesture { onTap?() }
             .onHover { isHovering = $0 }
 
-            if showsDivider { NLDivider() }
         }
     }
 }

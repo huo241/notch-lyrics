@@ -6,30 +6,8 @@
 //
 
 import Cocoa
-import SkyLightWindow
 import Defaults
 import Combine
-
-extension SkyLightOperator {
-    func undelegateWindow(_ window: NSWindow) {
-        typealias F_SLSRemoveWindowsFromSpaces = @convention(c) (Int32, CFArray, CFArray) -> Int32
-        
-        let handler = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_NOW)
-        guard let SLSRemoveWindowsFromSpaces = unsafeBitCast(
-            dlsym(handler, "SLSRemoveWindowsFromSpaces"),
-            to: F_SLSRemoveWindowsFromSpaces?.self
-        ) else {
-            return
-        }
-        
-        // Remove the window from the SkyLight space
-        _ = SLSRemoveWindowsFromSpaces(
-            connection,
-            [window.windowNumber] as CFArray,
-            [space] as CFArray
-        )
-    }
-}
 
 /// Lightweight file logger for the drag-and-drop investigation.
 /// Writes to `/tmp/notchlyrics-drag.log` (and NSLog) so the whole drop chain can
@@ -55,6 +33,11 @@ enum NLDiag {
 }
 
 class NotchSkyLightWindow: NSPanel, NSDraggingDestination {
+    static func concealPrivateSpacesIfNeeded() {
+        NotchSpaceManager.shared.hideFromMissionControl()
+        NotchLockScreenSpace.hideFromMissionControl()
+    }
+
     private var isSkyLightEnabled: Bool = false
     
     override init(
@@ -267,14 +250,14 @@ class NotchSkyLightWindow: NSPanel, NSDraggingDestination {
     
     func enableSkyLight() {
         if !isSkyLightEnabled {
-            SkyLightOperator.shared.delegateWindow(self)
+            NotchLockScreenSpace.attach(self)
             isSkyLightEnabled = true
         }
     }
     
     func disableSkyLight() {
         if isSkyLightEnabled {
-            SkyLightOperator.shared.undelegateWindow(self)
+            NotchLockScreenSpace.detach(self)
             isSkyLightEnabled = false
         }
     }

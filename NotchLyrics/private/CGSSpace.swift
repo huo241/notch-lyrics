@@ -15,6 +15,13 @@ import AppKit
 public final class CGSSpace {
     private let identifier: CGSSpaceID
 
+    var debugSpaceIdentifier: UInt64 { identifier }
+
+    /// Hides the private space from Mission Control without destroying it.
+    func hideFromMissionControl() {
+        CGSHideSpaces(_CGSDefaultConnection(), [identifier])
+    }
+
     public var windows: Set<NSWindow> = [] {
         didSet {
             let remove = oldValue.subtracting(self.windows)
@@ -26,6 +33,9 @@ public final class CGSSpace {
             CGSAddWindowsToSpaces(_CGSDefaultConnection(),
                                   add.map { $0.windowNumber } as NSArray,
                                   [self.identifier])
+            if !add.isEmpty {
+                CGSHideSpaces(_CGSDefaultConnection(), [self.identifier])
+            }
         }
     }
 
@@ -33,8 +43,10 @@ public final class CGSSpace {
     public init(level: Int = 0) {
         let flag = 0x1 // this value MUST be 1, otherwise, Finder decides to draw desktop icons
         self.identifier = CGSSpaceCreate(_CGSDefaultConnection(), flag, nil)
+        NLSpaceJanitor.registerCGSSpaceID(self.identifier)
         CGSSpaceSetAbsoluteLevel(_CGSDefaultConnection(), self.identifier, level)
-        CGSShowSpaces(_CGSDefaultConnection(), [self.identifier])
+        // Do not call CGSShowSpaces: it exposes a blank Mission Control desktop.
+        CGSHideSpaces(_CGSDefaultConnection(), [self.identifier])
     }
 
     deinit {

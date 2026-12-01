@@ -113,6 +113,10 @@ class NotchViewCoordinator: ObservableObject {
     @Published var quickNoteIsEditing: Bool = false
 
     @Published var helloAnimationRunning: Bool = false
+    /// While the settings window is open, the expanded notch skips system
+    /// glass so two behind-window materials do not flash a private Space.
+    /// The closed strip stays on screen and still accepts hover and swipe.
+    @Published var isSettingsWindowOpen: Bool = false
     private var sneakPeekDispatch: DispatchWorkItem?
     private var expandingViewDispatch: DispatchWorkItem?
     private var hudEnableTask: Task<Void, Never>?

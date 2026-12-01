@@ -6,7 +6,6 @@
 //
 
 import AVFoundation
-import Combine
 import Defaults
 import KeyboardShortcuts
 import Sparkle
@@ -71,7 +70,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var isScreenLocked: Bool = false
     private var windowScreenDidChangeObserver: Any?
     private var dragDetectors: [String: DragDetector] = [:] // UUID -> DragDetector
-
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return false
     }
@@ -154,13 +152,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if shouldCleanupMulti {
             windows.values.forEach { window in
                 window.close()
-                NotchSpaceManager.shared.notchSpace.windows.remove(window)
             }
             windows.removeAll()
             viewModels.removeAll()
         } else if let window = window {
             window.close()
-            NotchSpaceManager.shared.notchSpace.windows.remove(window)
             if let obs = windowScreenDidChangeObserver {
                 NotificationCenter.default.removeObserver(obs)
                 windowScreenDidChangeObserver = nil
@@ -265,7 +261,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.registerForDraggedTypes([.fileURL, .URL])
 
         window.orderFrontRegardless()
-        NotchSpaceManager.shared.notchSpace.windows.insert(window)
+        // Not attached to `NotchSpaceManager`’s private CGSSpace (blank desktop).
+        // Window level + `.fullScreenAuxiliary` / `.canJoinAllSpaces` keep the
+        // notch on the user’s desktops and most full-screen spaces.
 
         // Observe when the window's screen changes so we can update drag detectors
         windowScreenDidChangeObserver = NotificationCenter.default.addObserver(
@@ -295,6 +293,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NLSpaceJanitor.cleanupOnLaunch()
 
         // Debug: `-appearance-dark` / `-appearance-light` force the appearance, handy for comparing both palettes.
         if ProcessInfo.processInfo.arguments.contains("-appearance-dark") {
@@ -565,7 +564,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             for uuid in windows.keys where !currentScreenUUIDs.contains(uuid) {
                 if let window = windows[uuid] {
                     window.close()
-                    NotchSpaceManager.shared.notchSpace.windows.remove(window)
                     windows.removeValue(forKey: uuid)
                     viewModels.removeValue(forKey: uuid)
                 }

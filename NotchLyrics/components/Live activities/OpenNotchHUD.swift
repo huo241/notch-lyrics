@@ -71,9 +71,12 @@ struct OpenNotchHUD: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
-            Capsule()
+            RoundedRectangle(cornerRadius: NLRadius.control, style: .continuous)
                 .fill(Color.black)
-                .stroke(NLNotch.hudStroke, lineWidth: 1)
+                .overlay(
+                    RoundedRectangle(cornerRadius: NLRadius.control, style: .continuous)
+                        .stroke(NLNotch.hudStroke, lineWidth: 1)
+                )
         )
     }
     

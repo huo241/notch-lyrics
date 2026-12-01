@@ -41,9 +41,12 @@ struct WelcomeView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 3)
                             .background(
-                                Capsule()
+                                RoundedRectangle(cornerRadius: NLRadius.control, style: .continuous)
                                     .fill(LinearGradient(colors: [.white.opacity(0.7), .white.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    .strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(0.7), location: 0.3), .init(color: .clear, location: 0.6)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: NLRadius.control, style: .continuous)
+                                            .strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(0.7), location: 0.3), .init(color: .clear, location: 0.6)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                                    )
                                     .blendMode(.overlay)
                             )
                             .padding(.bottom, 30)

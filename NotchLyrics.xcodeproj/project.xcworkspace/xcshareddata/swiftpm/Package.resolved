@@ -1,5 +1,5 @@
 {
-  "originHash" : "9742f0e1ade310d754674a99cc996288f059277b3e2dc51cdbc42406ba02afc2",
+  "originHash" : "26951fece9ef240974de726b357c25f279dd559488d0445db2c094421f8e51b5",
   "pins" : [
     {
       "identity" : "asyncxpcconnection",
@@ -44,15 +44,6 @@
       "state" : {
         "revision" : "da481a6be8d8b1bf7fcb218507a72428bbcae7b0",
         "version" : "0.2.0"
-      }
-    },
-    {
-      "identity" : "skylightwindow",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Lakr233/SkyLightWindow",
-      "state" : {
-        "revision" : "b7bd99f62a0673a99bed4bfd31098ca1dcdd10eb",
-        "version" : "1.0.0"
       }
     },
     {

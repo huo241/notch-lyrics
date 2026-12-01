@@ -72,12 +72,11 @@ class SettingsWindowController: NSWindowController {
         // layers on top. The transparent titlebar is outside that view, so the
         // window needs its own opaque colour — otherwise a strip of desktop
         // shows above a dark window.
-        window.isOpaque = false
-        window.backgroundColor = NLSettingsSurface.titlebarNSColor(Defaults[.notchBackground])
         backgroundCancellable = Defaults.publisher(.notchBackground)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] change in
-                self?.window?.backgroundColor = NLSettingsSurface.titlebarNSColor(change.newValue)
+                guard change.newValue != change.oldValue else { return }
+                self?.applySettingsWindowChrome(for: change.newValue)
             }
 
         // The settings window is always dark. The three backgrounds are
@@ -95,25 +94,40 @@ class SettingsWindowController: NSWindowController {
         }
         
         // Make it behave like a regular app window with proper Spaces support
-        window.collectionBehavior = [.managed, .participatesInCycle, .fullScreenAuxiliary]
+        // Omit `.fullScreenAuxiliary` — it can nudge WindowServer during appearance
+        // tier updates while this window is open (hypothesis O).
+        // `.managed` only: `participatesInCycle` can pull Mission Control across
+        // desktops when the app briefly reactivates during sidebar navigation.
+        window.collectionBehavior = [.managed]
         
         // Ensure proper window behavior
         window.hidesOnDeactivate = false
         window.isExcludedFromWindowsMenu = false
         
         // Configure window to be a standard document-style window
-        window.isRestorable = true
+        window.isRestorable = false
         window.identifier = NSUserInterfaceItemIdentifier("NotchLyricsSettingsWindow")
         
         // Create the SwiftUI content
         let settingsView = SettingsView(updaterController: updaterController)
-        let hostingView = NSHostingView(rootView: settingsView)
+        let hostingView = SettingsHostingView(rootView: settingsView)
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         window.contentView = hostingView
+        applySettingsWindowChrome(for: Defaults[.notchBackground])
 
         // Handle window closing
         window.delegate = self
+    }
+
+    /// Titlebar stays an opaque colour. The content view stays clear so the
+    /// system material in `NLSettingsBackdrop` can show through.
+    private func applySettingsWindowChrome(for style: NLBackground) {
+        guard let window else { return }
+        window.isOpaque = false
+        window.backgroundColor = NLSettingsSurface.titlebarNSColor(style)
+        window.contentView?.wantsLayer = true
+        window.contentView?.layer?.backgroundColor = NSColor.clear.cgColor
     }
 
     /// Clicking anywhere outside the settings window — the desktop, another
@@ -144,26 +158,22 @@ class SettingsWindowController: NSWindowController {
     }
     
     func showWindow() {
-        // Set app to regular mode first
-        NSApp.setActivationPolicy(.regular)
-        
-        // If window is already visible, bring it to front properly
+        NotchViewCoordinator.shared.isSettingsWindowOpen = true
+        // Stay `.accessory`: switching to `.regular` makes WindowServer gather app
+        // windows across Mission Control desktops and can jump Spaces.
         if window?.isVisible == true {
             NSApp.activate(ignoringOtherApps: true)
             window?.orderFrontRegardless()
             window?.makeKeyAndOrderFront(nil)
             return
         }
-        
-        // Show the window with proper ordering
+
         window?.orderFrontRegardless()
         window?.makeKeyAndOrderFront(nil)
         window?.center()
-        
-        // Activate the app and ensure window gets focus
+
         NSApp.activate(ignoringOtherApps: true)
-        
-        // Force window to front after activation
+
         DispatchQueue.main.async { [weak self] in
             self?.window?.makeKeyAndOrderFront(nil)
             self?.setOutsideClickDismissal(true)
@@ -177,10 +187,8 @@ class SettingsWindowController: NSWindowController {
     }
     
     private func relinquishFocus() {
+        NotchViewCoordinator.shared.isSettingsWindowOpen = false
         window?.orderOut(nil)
-        
-        // Set app back to accessory mode immediately
-        NSApp.setActivationPolicy(.accessory)
     }
 }
 
@@ -194,11 +202,45 @@ extension SettingsWindowController: NSWindowDelegate {
     }
     
     func windowDidBecomeKey(_ notification: Notification) {
-        // Ensure app is in regular mode when window becomes key
-        NSApp.setActivationPolicy(.regular)
+        NotchViewCoordinator.shared.isSettingsWindowOpen = true
     }
-    
+
     func windowDidResignKey(_ notification: Notification) {
+        if window?.isVisible != true {
+            NotchViewCoordinator.shared.isSettingsWindowOpen = false
+        }
     }
     
+}
+
+/// The settings backdrop draws through the transparent titlebar, so clicks on
+/// that strip land here instead of on AppKit's drag region. Drag that band;
+/// leave the rest of the content, including media-slot drags, alone.
+private final class SettingsHostingView: NSHostingView<SettingsView> {
+    override func mouseDown(with event: NSEvent) {
+        guard let window, isInTitlebar(event, window: window), !isOnWindowButton(event, window: window) else {
+            super.mouseDown(with: event)
+            return
+        }
+        window.performDrag(with: event)
+    }
+
+    private func isInTitlebar(_ event: NSEvent, window: NSWindow) -> Bool {
+        let y = event.locationInWindow.y
+        let band = window.frame.height - window.contentLayoutRect.height
+        if band > 1 {
+            return y >= window.contentLayoutRect.maxY
+        }
+        let height = window.contentView?.bounds.height ?? window.frame.height
+        return y >= height - 52
+    }
+
+    private func isOnWindowButton(_ event: NSEvent, window: NSWindow) -> Bool {
+        let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        return kinds.contains { kind in
+            guard let button = window.standardWindowButton(kind) else { return false }
+            let point = button.convert(event.locationInWindow, from: nil)
+            return button.bounds.contains(point)
+        }
+    }
 }

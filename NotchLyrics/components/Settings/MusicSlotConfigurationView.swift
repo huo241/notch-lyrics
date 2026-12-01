@@ -27,11 +27,11 @@ struct MusicSlotConfigurationView: View {
         VStack(alignment: .leading, spacing: NLSpace.s4) {
             previewBlock
 
-            NLDivider()
+            NLSectionHairline()
 
             paletteBlock
 
-            NLDivider()
+            NLSectionHairline()
 
             footerBlock
         }
@@ -48,10 +48,10 @@ struct MusicSlotConfigurationView: View {
         VStack(alignment: .leading, spacing: NLSpace.s3) {
             HStack(alignment: .firstTextBaseline, spacing: NLSpace.s3) {
                 Text(L("Preview"))
-                    .font(NLFont.title)
+                    .nlFontTitle(NLFont.title, pointSize: 13)
                     .foregroundStyle(NLColor.textPrimary)
                 Text(L("Drag to reorder, or drop from the list below."))
-                    .font(NLFont.caption)
+                    .nlFontBody(NLFont.caption, pointSize: 11)
                     .foregroundStyle(NLColor.textTertiary)
                 Spacer(minLength: 0)
             }
@@ -168,7 +168,7 @@ struct MusicSlotConfigurationView: View {
     private var paletteBlock: some View {
         VStack(alignment: .leading, spacing: NLSpace.s3) {
             Text(L("Drag a control onto a slot"))
-                .font(NLFont.caption)
+                .nlFontBody(NLFont.caption, pointSize: 11)
                 .foregroundStyle(NLColor.textSecondary)
 
             LazyVGrid(
@@ -212,7 +212,7 @@ struct MusicSlotConfigurationView: View {
             }
 
             Text(control.label)
-                .font(NLFont.caption)
+                .nlFontBody(NLFont.caption, pointSize: 11)
                 .foregroundStyle(NLColor.textSecondary)
                 .frame(width: 64)
                 .multilineTextAlignment(.center)

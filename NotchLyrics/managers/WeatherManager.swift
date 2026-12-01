@@ -368,9 +368,16 @@ final class WeatherManager: ObservableObject {
         errorMessage = nil
 
         do {
-            async let forecast = fetchForecast(place)
             async let aqi = fetchAQI(place)
-            let (base, air) = try await (forecast, aqi)
+            let base: WeatherSnapshot
+            do {
+                base = try await fetchForecast(place)
+            } catch {
+                // Open-Meteo's forecast node answers 503 "overloaded" while its
+                // other hosts stay up. A second source keeps the tab populated.
+                base = try await fetchMetForecast(place)
+            }
+            let air = try await aqi
             // A hand-picked city already carries the name the user chose;
             // reverse geocoding is only needed to translate an IP guess into
             // readable local script.
@@ -481,6 +488,173 @@ final class WeatherManager: ObservableObject {
         )
     }
 
+    /// Norwegian Meteorological Institute. Used only when Open-Meteo's forecast
+    /// host refuses the request. Wind is converted from m/s to km/h so it matches
+    /// the Open-Meteo reading the rest of the tab expects.
+    private func fetchMetForecast(_ place: WeatherPlace) async throws -> WeatherSnapshot {
+        var components = URLComponents(string: "https://api.met.no/weatherapi/locationforecast/2.0/compact")!
+        components.queryItems = [
+            .init(name: "lat", value: String(place.latitude)),
+            .init(name: "lon", value: String(place.longitude)),
+        ]
+        var request = URLRequest(url: components.url!)
+        request.timeoutInterval = 15
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("NotchLyrics/3.0.2 github.com/huo241/notch-lyrics", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw WeatherError.badResponse
+        }
+        let payload = try JSONDecoder().decode(MetForecast.self, from: data)
+        let now = Date()
+        var hours: [HourPoint] = []
+        for entry in payload.properties.timeseries {
+            guard let date = Self.iso8601.date(from: entry.time), date >= now.addingTimeInterval(-1800) else { continue }
+            let details = entry.data.instant.details
+            let symbol = entry.data.next_1_hours?.summary?.symbol_code
+                ?? entry.data.next_6_hours?.summary?.symbol_code
+                ?? ""
+            let probability = entry.data.next_1_hours?.details?.probability_of_precipitation
+                ?? entry.data.next_6_hours?.details?.probability_of_precipitation
+            hours.append(HourPoint(
+                date: date,
+                temperature: details.air_temperature ?? 0,
+                code: Self.wmoCode(forMetSymbol: symbol),
+                isDay: Self.metIsDay(symbol: symbol, date: date),
+                precipitationProbability: Int((probability ?? 0).rounded())
+            ))
+            if hours.count == 24 { break }
+        }
+        guard let current = hours.first ?? payload.properties.timeseries.first.flatMap({ entry -> HourPoint? in
+            guard let date = Self.iso8601.date(from: entry.time) else { return nil }
+            let details = entry.data.instant.details
+            let symbol = entry.data.next_1_hours?.summary?.symbol_code ?? ""
+            return HourPoint(
+                date: date,
+                temperature: details.air_temperature ?? 0,
+                code: Self.wmoCode(forMetSymbol: symbol),
+                isDay: Self.metIsDay(symbol: symbol, date: date),
+                precipitationProbability: 0
+            )
+        }) else {
+            throw WeatherError.badResponse
+        }
+
+        var days: [DayPoint] = []
+        let calendar = Calendar.current
+        let grouped = Dictionary(grouping: payload.properties.timeseries) { entry -> Date in
+            let date = Self.iso8601.date(from: entry.time) ?? .distantPast
+            return calendar.startOfDay(for: date)
+        }
+        for day in grouped.keys.sorted().prefix(7) {
+            let entries = grouped[day] ?? []
+            let temps = entries.compactMap { $0.data.instant.details.air_temperature }
+            let highs = entries.compactMap { $0.data.next_6_hours?.details?.air_temperature_max }
+            let lows = entries.compactMap { $0.data.next_6_hours?.details?.air_temperature_min }
+            let symbol = entries.compactMap { $0.data.next_6_hours?.summary?.symbol_code }.first
+                ?? entries.compactMap { $0.data.next_1_hours?.summary?.symbol_code }.first
+                ?? ""
+            let probs = entries.compactMap {
+                $0.data.next_1_hours?.details?.probability_of_precipitation
+                    ?? $0.data.next_6_hours?.details?.probability_of_precipitation
+            }
+            days.append(DayPoint(
+                date: day,
+                code: Self.wmoCode(forMetSymbol: symbol),
+                high: highs.max() ?? temps.max() ?? current.temperature,
+                low: lows.min() ?? temps.min() ?? current.temperature,
+                precipitationProbability: Int((probs.max() ?? 0).rounded()),
+                uvIndexMax: 0,
+                sunrise: nil,
+                sunset: nil
+            ))
+        }
+
+        let details = payload.properties.timeseries.first?.data.instant.details
+        return WeatherSnapshot(
+            placeName: place.name,
+            temperature: current.temperature,
+            apparentTemperature: current.temperature,
+            humidity: Int((details?.relative_humidity ?? 0).rounded()),
+            windSpeed: (details?.wind_speed ?? 0) * 3.6,
+            code: current.code,
+            isDay: current.isDay,
+            high: days.first?.high ?? current.temperature,
+            low: days.first?.low ?? current.temperature,
+            aqi: nil,
+            hourly: hours,
+            daily: days,
+            fetchedAt: Date()
+        )
+    }
+
+    private struct MetForecast: Decodable {
+        struct Properties: Decodable { let timeseries: [Entry] }
+        struct Entry: Decodable {
+            let time: String
+            let data: Block
+        }
+        struct Block: Decodable {
+            let instant: Instant
+            let next_1_hours: Period?
+            let next_6_hours: Period?
+        }
+        struct Instant: Decodable { let details: Details }
+        struct Details: Decodable {
+            let air_temperature: Double?
+            let relative_humidity: Double?
+            let wind_speed: Double?
+        }
+        struct Period: Decodable {
+            let summary: Summary?
+            let details: PeriodDetails?
+        }
+        struct Summary: Decodable { let symbol_code: String? }
+        struct PeriodDetails: Decodable {
+            let air_temperature_max: Double?
+            let air_temperature_min: Double?
+            let probability_of_precipitation: Double?
+        }
+        let properties: Properties
+    }
+
+    private static let iso8601: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private static func metIsDay(symbol: String, date: Date) -> Bool {
+        if symbol.hasSuffix("_night") || symbol.hasSuffix("_polartwilight") { return false }
+        if symbol.hasSuffix("_day") { return true }
+        let hour = Calendar.current.component(.hour, from: date)
+        return (6..<18).contains(hour)
+    }
+
+    /// MET symbol codes are names, not WMO numbers. Map the prefix onto the
+    /// same codes `WeatherCode` already draws.
+    private static func wmoCode(forMetSymbol symbol: String) -> Int {
+        let name = symbol.split(separator: "_").first.map(String.init) ?? symbol
+        switch name {
+        case "clearsky": return 0
+        case "fair": return 1
+        case "partlycloudy": return 2
+        case "cloudy": return 3
+        case "fog": return 45
+        case "lightrain", "lightrainshowers": return 61
+        case "rain", "rainshowers": return 63
+        case "heavyrain", "heavyrainshowers": return 65
+        case "lightsleet", "sleet", "lightsleetshowers", "sleetshowers": return 66
+        case "lightsnow", "snow": return 73
+        case "heavysnow": return 75
+        case "lightsnowshowers", "snowshowers": return 85
+        case "heavysnowshowers": return 86
+        case "rainandthunder", "heavyrainandthunder", "heavyrainshowersandthunder", "rainshowersandthunder": return 95
+        case "sleetandthunder", "snowandthunder", "heavysleetandthunder", "heavysnowandthunder": return 96
+        default: return 2
+        }
+    }
+
     private struct AQIPayload: Decodable {
         struct Current: Decodable { let us_aqi: Double? }
         let current: Current?
@@ -532,7 +706,8 @@ final class WeatherManager: ObservableObject {
     private func get<T: Decodable>(_ url: URL) async throws -> T {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
-        request.setValue("NotchLyrics/2.7.5 (macOS)", forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("NotchLyrics/3.0.2 github.com/huo241/notch-lyrics", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw WeatherError.badResponse
