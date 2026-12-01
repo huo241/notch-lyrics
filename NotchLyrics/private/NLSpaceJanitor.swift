@@ -8,17 +8,6 @@
 
 import Foundation
 
-fileprivate typealias JanitorCGSConnectionID = UInt32
-
-@_silgen_name("_CGSDefaultConnection")
-fileprivate func _JanitorCGSDefaultConnection() -> JanitorCGSConnectionID
-
-@_silgen_name("CGSHideSpaces")
-fileprivate func _JanitorCGSHideSpaces(_ cid: JanitorCGSConnectionID, _ spaces: NSArray)
-
-@_silgen_name("CGSSpaceDestroy")
-fileprivate func _JanitorCGSSpaceDestroy(_ cid: JanitorCGSConnectionID, _ space: UInt64)
-
 enum NLSpaceJanitor {
     private static let cgsIDsKey = "nl.persistedCGSSpaceIDs"
     private static let slsIDsKey = "nl.persistedSLSSpaceIDs"
@@ -39,10 +28,10 @@ enum NLSpaceJanitor {
     }
 
     static func cleanupOnLaunch() {
-        let conn = _JanitorCGSDefaultConnection()
+        let conn = _CGSDefaultConnection()
         for raw in UserDefaults.standard.array(forKey: cgsIDsKey) as? [UInt64] ?? [] {
-            _JanitorCGSHideSpaces(conn, [NSNumber(value: raw)] as NSArray)
-            _JanitorCGSSpaceDestroy(conn, raw)
+            CGSHideSpaces(conn, [NSNumber(value: raw)] as NSArray)
+            CGSSpaceDestroy(conn, raw)
         }
         if let slsConn = slsMainConnection(), let hide = slsHideSpaces() {
             for raw in UserDefaults.standard.array(forKey: slsIDsKey) as? [Int] ?? [] {
